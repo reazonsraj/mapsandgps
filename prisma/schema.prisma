@@ -1,0 +1,153 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id                        String             @id @default(cuid())
+  handle                    String             @unique
+  email                     String             @unique
+  dob                       DateTime
+  gender                    String?
+  verifiedAt                DateTime?
+  createdAt                 DateTime           @default(now())
+  profile                   Profile?
+  consentsGiven             Consent[]          @relation("consentsGiven")
+  consentsReceived          Consent[]          @relation("consentsReceived")
+  posts                     Post[]
+  reports                   Report[]           @relation("reportsBy")
+  bans                      Ban[]
+  postEntities              PostEntity[]
+  feedbackGiven             Feedback[]         @relation("from")
+  feedbackReceived          Feedback[]         @relation("about")
+  referenceRequestsMade     ReferenceRequest[] @relation("requestedBy")
+  referenceRequestsReceived ReferenceRequest[] @relation("requestedFor")
+}
+
+model Profile {
+  userId             String     @id
+  visibility         Visibility @default(MEMBERS_ONLY)
+  relationshipStatus String?
+  bio                String?
+  user               User       @relation(fields: [userId], references: [id])
+}
+
+enum Visibility {
+  PUBLIC
+  MEMBERS_ONLY
+  PRIVATE
+}
+
+model Post {
+  id         String       @id @default(cuid())
+  authorId   String
+  text       String?
+  mediaUrl   String?
+  visibility Visibility   @default(MEMBERS_ONLY)
+  status     ContentStatus @default(PENDING)
+  createdAt  DateTime     @default(now())
+  author     User         @relation(fields: [authorId], references: [id])
+  entities   PostEntity[]
+  reports    Report[]     @relation("reportsOnPost")
+}
+
+model PostEntity {
+  id        String   @id @default(cuid())
+  postId    String
+  personId  String
+  consentId String?
+  post      Post     @relation(fields: [postId], references: [id])
+  person    User     @relation(fields: [personId], references: [id])
+  consent   Consent? @relation(fields: [consentId], references: [id])
+}
+
+model Consent {
+  id              String       @id @default(cuid())
+  grantedByUserId String
+  subjectUserId   String
+  scope           ConsentScope
+  createdAt       DateTime     @default(now())
+  revokedAt       DateTime?
+  grantedBy       User         @relation("consentsGiven", fields: [grantedByUserId], references: [id])
+  subject         User         @relation("consentsReceived", fields: [subjectUserId], references: [id])
+  entities        PostEntity[]
+}
+
+model Feedback {
+  id           String        @id @default(cuid())
+  aboutUserId  String
+  fromUserId   String
+  scores       Json
+  text         String?
+  visibility   Visibility    @default(PRIVATE)
+  status       ContentStatus @default(PENDING)
+  createdAt    DateTime      @default(now())
+  aboutUser    User          @relation("about", fields: [aboutUserId], references: [id])
+  fromUser     User          @relation("from", fields: [fromUserId], references: [id])
+}
+
+model ReferenceRequest {
+  id           String    @id @default(cuid())
+  requesterId  String
+  targetUserId String
+  status       RefStatus @default(OPEN)
+  createdAt    DateTime  @default(now())
+  requester    User      @relation("requestedBy", fields: [requesterId], references: [id])
+  targetUser   User      @relation("requestedFor", fields: [targetUserId], references: [id])
+}
+
+enum RefStatus {
+  OPEN
+  CLOSED
+  REJECTED
+}
+
+model Report {
+  id          String     @id @default(cuid())
+  reporterId  String
+  targetType  TargetType
+  targetId    String
+  reason      String
+  status      ModStatus  @default(OPEN)
+  slaAt       DateTime
+  createdAt   DateTime   @default(now())
+  reporter    User       @relation("reportsBy", fields: [reporterId], references: [id])
+  Post        Post?      @relation("reportsOnPost", fields: [targetId], references: [id])
+}
+
+enum TargetType {
+  POST
+  FEEDBACK
+  USER
+}
+
+enum ModStatus {
+  OPEN
+  ACTIONED
+  REJECTED
+}
+
+enum ContentStatus {
+  PENDING
+  LIVE
+  REMOVED
+}
+
+model Ban {
+  id        String    @id @default(cuid())
+  userId    String
+  reason    String
+  expiresAt DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id])
+}
+
+enum ConsentScope {
+  IMAGE_TAG
+  NAME_USE
+  BOTH
+}
